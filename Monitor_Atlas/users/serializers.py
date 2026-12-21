@@ -30,17 +30,26 @@ def _has_active_hall_pass(user):
     return bool(get_pass_workspace_ids(user))
 
 
-class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
-    @classmethod
-    def get_token(cls, user):
-        token = super().get_token(user)
+def _populate_token_claims(token, user):
+    """Populate Monitor tenant/role claims on an access or refresh JWT."""
+    is_superuser = user.is_superuser
+    is_tenant_admin = False
+
+    if is_superuser:
+        is_global = True
+        if user.tenant and user.tenant.is_global:
+            tenant = user.tenant
+            tenant_id = tenant.id
+            cs_tenant_id = getattr(tenant, "cs_tenant_id", None) or tenant.id
+        else:
+            tenant_id = None
+            cs_tenant_id = None
+    else:
         membership = (
             WorkspaceMembership.objects.filter(user=user)
             .select_related("workspace__tenant")
             .first()
         )
-        is_superuser = user.is_superuser
-        is_tenant_admin = False
 
         if membership:
             if membership.role and membership.role.is_admin:
@@ -48,49 +57,45 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             tenant = Tenant.objects.get(id=membership.workspace.tenant.id)
             tenant_id = tenant.id
             cs_tenant_id = getattr(tenant, "cs_tenant_id", None)
-            if tenant.is_global:
-                is_global = True
-            else:
-                is_global = False
-        else:
-            if user.tenant:
-                tenant = user.tenant
-                tenant_id = tenant.id
-                cs_tenant_id = getattr(tenant, "cs_tenant_id", None)
-                if cs_tenant_id is None:
-                    logger.warning(
-                        f"Tenant {tenant.id} for user {user.id} has no ChirpStack tenant ID."
-                    )
-                    cs_tenant_id = tenant.id
-                if tenant.is_global or user.is_superuser:
-                    is_global = True
-                else:
-                    is_global = False
-            else:
+            is_global = bool(tenant.is_global)
+        elif user.tenant:
+            tenant = user.tenant
+            tenant_id = tenant.id
+            cs_tenant_id = getattr(tenant, "cs_tenant_id", None)
+            if cs_tenant_id is None:
                 logger.warning(
-                    f"User {user.id} has no tenant or workspace membership; setting is_global to False."
+                    f"Tenant {tenant.id} for user {user.id} has no ChirpStack tenant ID."
                 )
-                is_global = False
-                tenant_id = None
-                cs_tenant_id = None
-
-        support_membership = SupportMembership.objects.filter(user=user).first()
-        if support_membership:
-            is_support = True
+                cs_tenant_id = tenant.id
+            is_global = bool(tenant.is_global)
         else:
-            is_support = False
+            logger.warning(
+                f"User {user.id} has no tenant or workspace membership; setting is_global to False."
+            )
+            is_global = False
+            tenant_id = None
+            cs_tenant_id = None
 
-        token["user_id"] = user.id
-        token["username"] = user.username
-        token["is_global"] = is_global
-        token["tenant_id"] = tenant_id
-        token["cs_tenant_id"] = cs_tenant_id
-        token["is_superuser"] = is_superuser
-        token["is_support"] = is_support
-        token["is_tenant_admin"] = is_tenant_admin
-        token["has_hall_pass"] = _has_active_hall_pass(user)
+    is_support = SupportMembership.objects.filter(user=user).exists()
 
-        return token
+    token["user_id"] = user.id
+    token["username"] = user.username
+    token["is_global"] = is_global
+    token["tenant_id"] = tenant_id
+    token["cs_tenant_id"] = cs_tenant_id
+    token["is_superuser"] = is_superuser
+    token["is_support"] = is_support
+    token["is_tenant_admin"] = is_tenant_admin
+    token["has_hall_pass"] = _has_active_hall_pass(user)
+
+    return token
+
+
+class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
+    @classmethod
+    def get_token(cls, user):
+        token = super().get_token(user)
+        return _populate_token_claims(token, user)
 
     def validate(self, attrs):
         data = super().validate(attrs)
@@ -134,63 +139,7 @@ class CustomTokenRefreshSerializer(TokenRefreshSerializer):
         from rest_framework_simplejwt.tokens import AccessToken
 
         access_token = AccessToken(data["access"])
-
-        membership = (
-            WorkspaceMembership.objects.filter(user=user)
-            .select_related("workspace__tenant")
-            .first()
-        )
-        is_superuser = user.is_superuser
-        is_tenant_admin = False
-
-        if membership:
-            if membership.role and membership.role.is_admin:
-                is_tenant_admin = True
-            tenant = Tenant.objects.get(id=membership.workspace.tenant.id)
-            tenant_id = tenant.id
-            cs_tenant_id = getattr(tenant, "cs_tenant_id", None)
-            if tenant.is_global:
-                is_global = True
-            else:
-                is_global = False
-        else:
-            if user.tenant:
-                tenant = user.tenant
-                tenant_id = tenant.id
-                cs_tenant_id = getattr(tenant, "cs_tenant_id", None)
-                if cs_tenant_id is None:
-                    logger.warning(
-                        f"Tenant {tenant.id} for user {user.id} has no ChirpStack tenant ID."
-                    )
-                    cs_tenant_id = tenant.id
-                if tenant.is_global or user.is_superuser:
-                    is_global = True
-                else:
-                    is_global = False
-            else:
-                logger.warning(
-                    f"User {user.id} has no tenant or workspace membership; setting is_global to False."
-                )
-                is_global = False
-                tenant_id = None
-                cs_tenant_id = None
-
-        support_membership = SupportMembership.objects.filter(user=user).first()
-        if support_membership:
-            is_support = True
-        else:
-            is_support = False
-
-        access_token["user_id"] = user.id
-        access_token["username"] = user.username
-        access_token["is_global"] = is_global
-        access_token["tenant_id"] = tenant_id
-        access_token["cs_tenant_id"] = cs_tenant_id
-        access_token["is_superuser"] = is_superuser
-        access_token["is_support"] = is_support
-        access_token["is_tenant_admin"] = is_tenant_admin
-        access_token["has_hall_pass"] = _has_active_hall_pass(user)
-
+        _populate_token_claims(access_token, user)
         data["access"] = str(access_token)
 
         return data
@@ -266,6 +215,19 @@ class UserSerializer(serializers.ModelSerializer):
             "address_zip_code",
             "country",
         ]
+
+    def validate_tenant(self, value):
+        """Prevent assigning a non-global tenant to a superuser."""
+        if (
+            self.instance
+            and self.instance.is_superuser
+            and value is not None
+            and not value.is_global
+        ):
+            raise serializers.ValidationError(
+                "Superusers cannot be assigned to a non-global tenant."
+            )
+        return value
 
     def validate_password(self, value):
         """
