@@ -368,9 +368,12 @@ class SuperuserTenantProtectionTests(TestCase):
             username="root_guard",
             email="root_guard@test.com",
             password="Password123!",
+<<<<<<< Updated upstream
             name="Root",
             last_name="Guard",
             phone="1234567890",
+=======
+>>>>>>> Stashed changes
         )
 
     def test_create_superuser_rejects_non_global_tenant(self):
