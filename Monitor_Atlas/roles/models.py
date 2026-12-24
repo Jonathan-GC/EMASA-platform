@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 from users.models import User
 from organizations.models import Workspace
@@ -54,7 +55,19 @@ class WorkspaceMembership(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     role = models.ForeignKey(Role, on_delete=models.CASCADE)
 
+    def _validate_non_superuser(self):
+        """Ensure superusers are never bound to a workspace membership."""
+        if self.user_id and self.user.is_superuser:
+            raise ValidationError(
+                {"user": "Superusers cannot be assigned a workspace membership."}
+            )
+
+    def clean(self):
+        super().clean()
+        self._validate_non_superuser()
+
     def save(self, *args, **kwargs):
+        self._validate_non_superuser()
         if self.pk:
             try:
                 old_membership = WorkspaceMembership.objects.get(pk=self.pk)

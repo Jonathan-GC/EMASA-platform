@@ -1,6 +1,4 @@
-from django.db import models
-
-# Create your models here.
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.contrib.auth.models import (
     AbstractBaseUser,
@@ -68,11 +66,9 @@ class UserManager(BaseUserManager):
         return user
 
     def create_superuser(self, username, password=None, **extra_fields):
-        user = self.create_user(username, password, **extra_fields)
-        user.is_superuser = True
-        user.is_staff = True
-        user.save(using=self._db)
-        return user
+        extra_fields["is_superuser"] = True
+        extra_fields["is_staff"] = True
+        return self.create_user(username, password, **extra_fields)
 
 
 class User(UserBase, AbstractBaseUser, PermissionsMixin):
@@ -88,6 +84,31 @@ class User(UserBase, AbstractBaseUser, PermissionsMixin):
     REQUIRED_FIELDS = []
 
     objects = UserManager()
+
+    def _validate_superuser_tenant(self):
+        """Ensure superusers are never bound to a non-global tenant."""
+        if (
+            self.is_superuser
+            and self.tenant_id is not None
+            and not self.tenant.is_global
+        ):
+            raise ValidationError(
+                {"tenant": "Superusers cannot be assigned to a non-global tenant."}
+            )
+
+    def clean(self):
+        super().clean()
+        self._validate_superuser_tenant()
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get("update_fields")
+        if (
+            self._state.adding
+            or update_fields is None
+            or bool({"tenant", "tenant_id", "is_superuser"} & set(update_fields))
+        ):
+            self._validate_superuser_tenant()
+        super().save(*args, **kwargs)
 
     def get_full_name(self):
         return f"{self.name} {self.last_name}"
