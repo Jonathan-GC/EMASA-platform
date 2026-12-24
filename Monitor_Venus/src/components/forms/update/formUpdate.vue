@@ -332,6 +332,11 @@ async function createItem() {
       formValues.value.source = 'GPS';
     }
 
+    // El runtime del codec de payload siempre es JavaScript
+    if (props.type === 'device_profile') {
+      formValues.value.payload_codec_runtime = 'JS';
+    }
+
     // Map of types to API endpoints
     const apiEndpoints = {
       'tenant': API.TENANT,
