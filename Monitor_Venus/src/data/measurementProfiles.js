@@ -137,10 +137,49 @@ export const MEASUREMENT_PROFILES = [
     }
   },
   {
+    value: 'rotation_speed',
+    label: 'Velocidad de Rotación',
+    unit: 'RPM',
+    description: 'Medición de velocidad de rotación en revoluciones por minuto.',
+    axes: 1,
+    realtime: {
+      ttl: 60000,
+      duration: 30000,
+      refresh: 1000,
+      delay: 10000
+    } 
+  },
+  {
     value: 'pressure',
     label: 'Presión',
     unit: 'Psi',
     description: 'Medición de presión en pascales.',
+    axes: 1,
+    realtime: {
+      ttl: 60000,
+      duration: 30000,
+      refresh: 1000,
+      delay: 10000
+    }
+  },
+  {
+    value: 'water_pressure',
+    label: 'Presión de Agua',
+    unit: 'Psi',
+    description: 'Medición de presión de agua en pascales.',
+    axes: 1,
+    realtime: {
+      ttl: 60000,
+      duration: 30000,
+      refresh: 1000,
+      delay: 10000
+    }
+  },
+  {
+    value: 'oil_pressure',
+    label: 'Presión de Aceite',
+    unit: 'Psi',
+    description: 'Medición de presión de aceite en pascales.',
     axes: 1,
     realtime: {
       ttl: 60000,
@@ -174,16 +213,35 @@ export const MEASUREMENT_PROFILES = [
       refresh: 1000,
       delay: 10000
     }
-  }
-  /*
+  },
   {
     value: 'temperature',
     label: 'Temperatura',
     unit: '°C',
     secondaryUnit: '°F',
     description: 'Medición de temperatura ambiental o de contacto.',
-    axes: 2
-  },*/
+    axes: 2,
+    realtime: {
+      ttl: 60000,
+      duration: 30000,
+      refresh: 1000,
+      delay: 10000
+    }
+  },
+  {
+    value: 'water_temperature',
+    label: 'Temperatura del Agua',
+    unit: '°C',
+    secondaryUnit: '°F',
+    description: 'Medición de temperatura del agua en grados Celsius.',
+    axes: 2,
+    realtime: {
+      ttl: 60000,
+      duration: 30000,
+      refresh: 1000,
+      delay: 10000
+    }
+  }
 
 ];
 

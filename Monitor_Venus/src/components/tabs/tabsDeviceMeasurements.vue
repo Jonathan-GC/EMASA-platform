@@ -4,7 +4,7 @@
       <ion-tab-bar slot="bottom">
         <!-- Dynamic measurement tabs -->
         <ion-tab-button 
-          v-for="measurement in measurements" 
+          v-for="measurement in measurementsList" 
           :key="measurement.id"
           :tab="`measurement-${measurement.id}`"
         >
@@ -35,7 +35,7 @@
 
       <!-- Dynamic Measurement Tabs -->
       <ion-tab 
-        v-for="measurement in measurements" 
+        v-for="measurement in measurementsList" 
         :key="measurement.id"
         :tab="`measurement-${measurement.id}`"
       >
@@ -126,14 +126,14 @@
               :is="getComponentForUnit(measurement.ref)"
               v-if="getMeasurementChartData(measurement.ref).length"
               :chart-fragments="getMeasurementChartData(measurement.ref)" 
-              :chart-key="chartKey"
+              :chart-key="getMeasurementChartKey(measurement.ref)"
               :latest-data-points="getMeasurementLatestDataPoints(measurement.ref)"
               :device-name="getMeasurementDevice(measurement)?.device_name"
               :y-axis-min="measurement.min"
               :y-axis-max="measurement.max" 
               :threshold="measurement.threshold"
-              :y-left-label="getProfileByValue(measurement.ref)?.label + ' (' + getProfileByValue(measurement.ref)?.unit + ')'"
-              :y-right-label="getProfileByValue(measurement.ref)?.secondaryUnit ? getProfileByValue(measurement.ref).secondaryUnit : ''"
+              :y-left-label="(getProfileByValue(measurement.ref)?.label || measurement.label) + ' (' + (getProfileByValue(measurement.ref)?.unit || measurement.unit) + ')'"
+              :y-right-label="getProfileByValue(measurement.ref)?.secondaryUnit || ''"
               :realtime-options="getProfileByValue(measurement.ref)?.realtime"
             />
 
@@ -151,7 +151,7 @@
             <HistoricalMeasurementChart 
               v-if="deviceId || (device && device.id)"
               :device-id="deviceId || device.id"
-              :available-measurements="measurements"
+              :available-measurements="measurementsList"
               :initial-type="measurement.ref?.toLowerCase()"
               :label="measurement.label"
             />
@@ -498,7 +498,7 @@
 </template>
 
 <script setup>
-import { ref, inject, onMounted, watch } from 'vue'
+import { ref, inject, onMounted, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { capitalizeFirst} from '@utils/formatters/formatters.js'
 import {
@@ -580,23 +580,6 @@ const props = defineProps({
     type: Array,
     default: () => []
   },
-  batteryPercentage: {
-    type: Number,
-    default: 0
-  },
-  recentMessages: {
-    type: Array,
-    default: () => []
-  },
-  currentMessages: {
-    type: Array,
-    default: () => []
-  },
-  batteryMessages: {
-    type: Array,
-    default: () => []
-  },
-  // Additional props for voltage view layout
   isConnected: {
     type: Boolean,
     default: false
@@ -605,191 +588,11 @@ const props = defineProps({
     type: Number,
     default: 0
   },
-  chartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  chartKey: {
-    type: Number,
-    default: 0
-  },
-  latestDataPoints: {
+  // Stream unificado por ref (voltage/current/...): { chartDataFragments, latestDataPoints, recentMessages, device, chartKey }
+  measurementStreams: {
     type: Object,
     default: () => ({})
-  },
-  deviceName: {
-    type: String,
-    default: 'Dispositivo IoT'
-  },
-  // Current tab props
-  currentChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  currentLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  currentDevice: {
-    type: Object,
-    default: null
-  },
-  currentChartKey: {
-    type: Number,
-    default: 0
-  },
-  // Battery tab props
-  batteryChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  batteryLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  batteryDevice: {
-    type: Object,
-    default: null
-  },
-  batteryChartKey: {
-    type: Number,
-    default: 0
-  },
-  batteryPercentage: {
-    type: Number,
-    default: 0
-  },
-  // Device data for all measurements (keyed by measurement unit)
-  measurementDevices: {
-    type: Object,
-    default: () => ({})
-  },
-  measurementMessages: {
-    type: Object,
-    default: () => ({})
-  },
-  // Additional chart data props for new measurement types
-  powerChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  powerLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  powerMessages: {
-    type: Array,
-    default: () => []
-  },
-  energyChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  energyLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  energyMessages: {
-    type: Array,
-    default: () => []
-  },
-  pressureChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  pressureLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  pressureMessages: {
-    type: Array,
-    default: () => []
-  },
-  humidityChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  humidityLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  humidityMessages: {
-    type: Array,
-    default: () => []
-  },
-  luminosityChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  luminosityLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  luminosityMessages: {
-    type: Array,
-    default: () => []
-  },
-  powerFactorChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  powerFactorLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  powerFactorMessages: {
-    type: Array,
-    default: () => []
-  },
-  realPowerChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  realPowerLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  realPowerMessages: {
-    type: Array,
-    default: () => []
-  },
-  reactivePowerChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  reactivePowerLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  reactivePowerMessages: {
-    type: Array,
-    default: () => []
-  },
-  apparentPowerChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  apparentPowerLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  apparentPowerMessages: {
-    type: Array,
-    default: () => []
-  },
-  frequencyChartDataFragments: {
-    type: Array,
-    default: () => []
-  },
-  frequencyLatestDataPoints: {
-    type: Object,
-    default: () => ({})
-  },
-  frequencyMessages: {  
-    type: Array,
-    default: () => []
   }
-
 })
 
 // Inject icons
@@ -823,6 +626,9 @@ const comparisonFilters = ref({
   end: format(new Date(), "yyyy-MM-dd'T'HH:mm"),
   step: 100
 })
+
+// Lista normalizada para el template (evita colisiones con el prop).
+const measurementsList = computed(() => measurements.value || [])
 
 // Watch for props.measurements changes
 watch(() => props.measurements, (newVal) => {
@@ -1022,100 +828,34 @@ const getComponentForUnit = (ref) => {
   return ChartsGrid;
 };
 
-// Helper function to get chart data for dynamic measurements
-const getMeasurementChartData = (measurementUnit) => {
-  // This function maps measurement units to their corresponding chart data
-  // You can extend this to match specific measurement types with their data sources
-  
-  if (!measurementUnit) return []
-  
-  const unitLower = measurementUnit.toLowerCase()
-  
-  // Map common measurement types to existing chart data
-  // You can extend this mapping as needed
-  const chartDataMap = {
-    'voltage': props.chartDataFragments || [],
-    'current': props.currentChartDataFragments || [],
-    'battery': props.batteryChartDataFragments || [],
-    'power': props.powerChartDataFragments || [],
-    'energy': props.energyChartDataFragments || [],
-    'pressure': props.pressureChartDataFragments || [],
-    'humidity': props.humidityChartDataFragments || [],
-    'luminosity': props.luminosityChartDataFragments || [],
-    'power_factor': props.powerFactorChartDataFragments || [],
-    'real_power': props.realPowerChartDataFragments || [],
-    'reactive_power': props.reactivePowerChartDataFragments || [],
-    'apparent_power': props.apparentPowerChartDataFragments || [],
-    'frequency': props.frequencyChartDataFragments || [],
-  }
-  
-  // Return matching chart data or empty array for new measurement types
-  return chartDataMap[unitLower] || []
+// Acceso unificado al stream por ref (clave = measurement.ref)
+const getMeasurementStream = (measurementRef) => {
+  const key = measurementRef?.toLowerCase()
+  if (!key) return null
+  return props.measurementStreams[key] || null
 }
 
-// Helper function to get latest data points for dynamic measurements
-const getMeasurementLatestDataPoints = (measurementUnit) => {
-  if (!measurementUnit) return {}
-  
-  const unitLower = measurementUnit.toLowerCase()
-  
-  const latestDataMap = {
-    'voltage': props.latestDataPoints || {},
-    'current': props.currentLatestDataPoints || {},
-    'battery': props.batteryLatestDataPoints || {},
-    'power': props.powerLatestDataPoints || {},
-    'energy': props.energyLatestDataPoints || {},
-    'pressure': props.pressureLatestDataPoints || {},
-    'humidity': props.humidityLatestDataPoints || {},
-    'luminosity': props.luminosityLatestDataPoints || {},
-    'power_factor': props.powerFactorLatestDataPoints || {},
-    'real_power': props.realPowerLatestDataPoints || {},
-    'reactive_power': props.reactivePowerLatestDataPoints || {},
-    'apparent_power': props.apparentPowerLatestDataPoints || {},
-    'frequency': props.frequencyLatestDataPoints || {},
-  }
-  
-  return latestDataMap[unitLower] || {}
+const getMeasurementChartData = (measurementRef) => {
+  return getMeasurementStream(measurementRef)?.chartDataFragments || []
 }
 
-// Helper function to get recent messages for dynamic measurements
-const getMeasurementRecentMessages = (measurementUnit) => {
-  if (!measurementUnit) return []
-  
-  const unitLower = measurementUnit.toLowerCase()
-  
-  const messagesMap = {
-    'voltage': props.recentMessages || [],
-    'current': props.currentMessages || [],
-    'battery': props.batteryMessages || [],
-    'power': props.powerMessages || [],
-    'energy': props.energyMessages || [],
-    'pressure': props.pressureMessages || [],
-    'humidity': props.humidityMessages || [],
-    'luminosity': props.luminosityMessages || [],
-    'power_factor': props.powerFactorMessages || [],
-    'real_power': props.realPowerMessages || [],
-    'reactive_power': props.reactivePowerMessages || [],
-    'apparent_power': props.apparentPowerMessages || [],
-    'frequency': props.frequencyMessages || [],
-  }
-  
-  return messagesMap[unitLower] || props.measurementMessages[unitLower] || []
+const getMeasurementLatestDataPoints = (measurementRef) => {
+  return getMeasurementStream(measurementRef)?.latestDataPoints || {}
 }
 
-// Helper function to get device data for a specific measurement
+const getMeasurementRecentMessages = (measurementRef) => {
+  return getMeasurementStream(measurementRef)?.recentMessages || []
+}
+
+const getMeasurementChartKey = (measurementRef) => {
+  return getMeasurementStream(measurementRef)?.chartKey || 0
+}
+
 const getMeasurementDevice = (measurement) => {
-  if (!measurement) return null
-  
-  // measurement.unit already contains the processor type (e.g., 'voltage', 'current', 'battery')
-  const measurementType = measurement.ref?.toLowerCase()
-  
-  // Check if we have device data for this measurement type
-  if (measurementType && props.measurementDevices[measurementType]) {
-    return props.measurementDevices[measurementType]
+  const key = measurement?.ref?.toLowerCase()
+  if (key && props.measurementStreams[key]?.device) {
+    return props.measurementStreams[key].device
   }
-  
-  // Fallback to main device if no specific device data found
   return props.device
 }
 
