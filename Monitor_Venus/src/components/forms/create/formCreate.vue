@@ -318,6 +318,11 @@ async function createItem() {
       formValues.value.source = 'GPS';
     }
 
+    // El runtime del codec de payload siempre es JavaScript
+    if (props.type === 'device_profile') {
+      formValues.value.payload_codec_runtime = 'JS';
+    }
+
     // Get deviceId from additionalData if type is measurements
     const deviceId = props.additionalData?.device_id;
     
