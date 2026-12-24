@@ -79,10 +79,20 @@ class WorkspaceMembershipSerializer(serializers.ModelSerializer):
         """
         Validates that the user is not already registered as a member in the same workspace.
         """
-        user = data.get("user")
-        workspace = data.get("workspace")
+        user = data.get("user") or (self.instance.user if self.instance else None)
+        workspace = data.get("workspace") or (
+            self.instance.workspace if self.instance else None
+        )
 
-        if WorkspaceMembership.objects.filter(user=user, workspace=workspace).exists():
+        if user and user.is_superuser:
+            raise serializers.ValidationError(
+                {"user_id": "Superusers cannot be assigned a workspace membership."}
+            )
+
+        qs = WorkspaceMembership.objects.filter(user=user, workspace=workspace)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
             raise serializers.ValidationError(
                 "This user is already a member of this workspace."
             )

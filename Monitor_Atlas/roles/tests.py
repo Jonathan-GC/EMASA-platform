@@ -33,7 +33,6 @@ class RoleRemoveUserActionTests(TestCase):
             last_name="User",
             email="admin@example.com",
             phone="123",
-            tenant=tenant,
         )
         self.client.force_authenticate(user=self.admin)
 

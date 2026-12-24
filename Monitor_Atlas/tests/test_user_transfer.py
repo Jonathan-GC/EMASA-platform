@@ -336,3 +336,145 @@ class UserTransferEndpointTests(TestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class SuperuserTenantProtectionTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.subscription = Subscription.objects.create(
+            name="Superuser Guard Plan",
+            description="Subscription for superuser guard tests",
+        )
+        self.global_tenant = Tenant.objects.create(
+            name="Global Tenant Guard",
+            subscription=self.subscription,
+            is_global=True,
+        )
+        self.non_global_tenant = Tenant.objects.create(
+            name="Customer Tenant Guard",
+            subscription=self.subscription,
+            is_global=False,
+        )
+        self.ws_customer = Workspace.objects.create(
+            name="Customer WS",
+            description="Customer workspace",
+            tenant=self.non_global_tenant,
+        )
+        self.customer_role = Role.objects.create(
+            workspace=self.ws_customer,
+            name="Customer Viewer",
+        )
+        self.superuser = User.objects.create_superuser(
+            username="root_guard",
+            email="root_guard@test.com",
+            password="Password123!",
+<<<<<<< Updated upstream
+            name="Root",
+            last_name="Guard",
+            phone="1234567890",
+=======
+>>>>>>> Stashed changes
+        )
+
+    def test_create_superuser_rejects_non_global_tenant(self):
+        """create_superuser and User.save reject assigning a non-global tenant."""
+        with self.assertRaises(ValidationError):
+            User.objects.create_superuser(
+                username="bad_super",
+                email="bad_super@test.com",
+                tenant=self.non_global_tenant,
+            )
+        self.assertFalse(User.objects.filter(username="bad_super").exists())
+
+        self.superuser.tenant = self.non_global_tenant
+        with self.assertRaises(ValidationError):
+            self.superuser.full_clean()
+        with self.assertRaises(ValidationError):
+            self.superuser.save()
+
+    def test_superuser_allows_none_or_global_tenant(self):
+        """Superuser remains valid with tenant=None or tenant.is_global=True."""
+        self.superuser.tenant = self.global_tenant
+        self.superuser.full_clean()
+        self.superuser.save()
+        self.superuser.refresh_from_db()
+        self.assertEqual(self.superuser.tenant, self.global_tenant)
+
+        self.superuser.tenant = None
+        self.superuser.full_clean()
+        self.superuser.save()
+        self.superuser.refresh_from_db()
+        self.assertIsNone(self.superuser.tenant)
+
+    def test_transfer_service_and_endpoint_reject_superuser(self):
+        """UserTenantTransferService and transfer_tenant endpoint reject superusers."""
+        with self.assertRaises(ValidationError):
+            UserTenantTransferService.transfer_user(
+                user=self.superuser,
+                destination_tenant=self.non_global_tenant,
+                actor=self.superuser,
+            )
+
+        self.client.force_authenticate(user=self.superuser)
+        response = self.client.post(
+            f"/api/v1/users/{self.superuser.id}/transfer_tenant/",
+            {"destination_tenant_id": str(self.non_global_tenant.id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.superuser.refresh_from_db()
+        self.assertIsNone(self.superuser.tenant)
+
+    def test_user_serializer_rejects_non_global_tenant_for_superuser(self):
+        """UserSerializer prevents assigning a non-global tenant to a superuser."""
+        from users.serializers import UserSerializer
+
+        serializer = UserSerializer(
+            instance=self.superuser,
+            data={"tenant": self.non_global_tenant.id},
+            partial=True,
+        )
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("tenant", serializer.errors)
+
+    def test_workspace_membership_model_and_serializer_reject_superuser(self):
+        """WorkspaceMembership cannot be created for a superuser via ORM or API serializer."""
+        from roles.serializers import WorkspaceMembershipSerializer
+
+        with self.assertRaises(ValidationError):
+            WorkspaceMembership.objects.create(
+                workspace=self.ws_customer,
+                user=self.superuser,
+                role=self.customer_role,
+            )
+
+        serializer = WorkspaceMembershipSerializer(
+            data={
+                "workspace_id": self.ws_customer.id,
+                "user_id": self.superuser.id,
+                "role_id": self.customer_role.id,
+            }
+        )
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("user_id", serializer.errors)
+
+    def test_token_claims_preserve_superuser_global_status(self):
+        """Access and refresh tokens keep is_global=True and tenant_id=None for superusers."""
+        from users.serializers import (
+            CustomTokenObtainPairSerializer,
+            CustomTokenRefreshSerializer,
+        )
+        from rest_framework_simplejwt.tokens import AccessToken
+
+        refresh = CustomTokenObtainPairSerializer.get_token(self.superuser)
+        self.assertTrue(refresh["is_superuser"])
+        self.assertTrue(refresh["is_global"])
+        self.assertIsNone(refresh["tenant_id"])
+        self.assertFalse(refresh["is_tenant_admin"])
+
+        refreshed = CustomTokenRefreshSerializer().validate({"refresh": str(refresh)})
+        access = AccessToken(refreshed["access"])
+        self.assertTrue(access["is_superuser"])
+        self.assertTrue(access["is_global"])
+        self.assertIsNone(access["tenant_id"])
+        self.assertFalse(access["is_tenant_admin"])
