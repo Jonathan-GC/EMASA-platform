@@ -124,13 +124,15 @@ class WorkspaceViewSet(AuditActionMixin, viewsets.ModelViewSet):
 
         instance = serializer.save()
 
-        workspace_membership, created = WorkspaceMembership.objects.get_or_create(
-            workspace=instance, user=user, role=get_or_create_admin_role(instance)
-        )
-        if created:
-            logger.debug(
-                f"Created workspace membership for user {user.username} in workspace {instance.name}"
+        admin_role = get_or_create_admin_role(instance)
+        if not user.is_superuser:
+            workspace_membership, created = WorkspaceMembership.objects.get_or_create(
+                workspace=instance, user=user, role=admin_role
             )
+            if created:
+                logger.debug(
+                    f"Created workspace membership for user {user.username} in workspace {instance.name}"
+                )
         get_no_role(instance)
         assign_new_workspace_base_permissions(instance, user)
         logger.debug(

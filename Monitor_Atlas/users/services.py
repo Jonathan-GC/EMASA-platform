@@ -46,6 +46,8 @@ class UserTenantTransferService:
         """
         if not user:
             raise ValidationError("Target user must be provided.")
+        if user.is_superuser:
+            raise ValidationError("Superusers cannot be transferred to a tenant.")
         if not destination_tenant:
             raise ValidationError("Destination tenant must be provided.")
 
